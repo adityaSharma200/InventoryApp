@@ -1,0 +1,13 @@
+## .NET
+bin/
+obj/
+publish/
+*.user
+*.suo
+.vs/
+.vscode/
+.idea/
+*.log
+
+## App data (JSON "database") - commit mat karo
+data/

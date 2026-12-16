@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inventory Management</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --text:#1f2937; --muted:#6b7280; --line:#e5e7eb; --accent:#2563eb; --danger:#dc2626; --warn:#fef3c7; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#111827; --card:#1f2937; --text:#f3f4f6; --muted:#9ca3af; --line:#374151; --accent:#3b82f6; --danger:#f87171; --warn:#422006; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width: 1000px; margin: 0 auto; padding: 24px 16px; }
+  h1 { margin: 0 0 16px; font-size: 1.5rem; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px; }
+  form { display:grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap:10px; align-items:end; }
+  label { font-size:.8rem; color:var(--muted); display:block; margin-bottom:4px; }
+  input { width:100%; padding:8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--text); }
+  button { padding:8px 12px; border:0; border-radius:6px; background:var(--accent); color:#fff; cursor:pointer; }
+  button.ghost { background:transparent; color:var(--text); border:1px solid var(--line); }
+  button.danger { background:var(--danger); }
+  .table-wrap { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  tr.low { background:var(--warn); }
+  .actions { display:flex; gap:6px; }
+  #msg { color:var(--danger); min-height:1.2em; margin-top:8px; }
+  .summary { display:flex; gap:24px; color:var(--muted); font-size:.9rem; margin-bottom:12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>📦 Inventory Management</h1>
+
+  <div class="card">
+    <form id="form">
+      <input type="hidden" id="id">
+      <div><label>Name</label><input id="name" required></div>
+      <div><label>SKU</label><input id="sku"></div>
+      <div><label>Quantity</label><input id="qty" type="number" min="0" value="0" required></div>
+      <div><label>Price</label><input id="price" type="number" min="0" step="0.01" value="0" required></div>
+      <div><label>Reorder level</label><input id="reorder" type="number" min="0" value="5" required></div>
+      <div class="actions">
+        <button type="submit" id="saveBtn">Add item</button>
+        <button type="button" class="ghost" id="cancelBtn" hidden>Cancel</button>
+      </div>
+    </form>
+    <div id="msg"></div>
+  </div>
+
+  <div class="card">
+    <input id="search" placeholder="Search by name or SKU..." style="margin-bottom:12px">
+    <div class="summary"><span id="sCount"></span><span id="sValue"></span><span id="sLow"></span></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Name</th><th>SKU</th><th>Qty</th><th>Price</th><th>Reorder</th><th>Actions</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const api = '/api/items';
+let items = [];
+
+async function call(url, opts) {
+  const r = await fetch(url, { headers: {'Content-Type':'application/json'}, ...opts });
+  if (!r.ok) {
+    let m = r.statusText;
+    try { m = (await r.json()).error || m; } catch {}
+    throw new Error(m);
+  }
+  return r.status === 204 ? null : r.json();
+}
+
+async function load() {
+  items = await call(`${api}?q=${encodeURIComponent($('search').value)}`);
+  render();
+}
+
+function render() {
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  $('rows').innerHTML = items.map(i => `
+    <tr class="${i.quantity <= i.reorderLevel ? 'low' : ''}">
+      <td>${esc(i.name)}</td><td>${esc(i.sku)}</td><td>${i.quantity}</td>
+      <td>${i.price.toFixed(2)}</td><td>${i.reorderLevel}</td>
+      <td class="actions">
+        <button class="ghost" onclick="stock('${i.id}',1)">+1</button>
+        <button class="ghost" onclick="stock('${i.id}',-1)">−1</button>
+        <button class="ghost" onclick="edit('${i.id}')">Edit</button>
+        <button class="danger" onclick="del('${i.id}')">Delete</button>
+      </td>
+    </tr>`).join('') || '<tr><td colspan="6">Koi item nahi mila.</td></tr>';
+  $('sCount').textContent = `Items: ${items.length}`;
+  $('sValue').textContent = `Stock value: ${items.reduce((a,i)=>a+i.quantity*i.price,0).toFixed(2)}`;
+  $('sLow').textContent = `Low stock: ${items.filter(i=>i.quantity<=i.reorderLevel).length}`;
+}
+
+function showErr(e) { $('msg').textContent = e.message; }
+
+$('form').addEventListener('submit', async e => {
+  e.preventDefault(); $('msg').textContent = '';
+  const body = JSON.stringify({
+    name: $('name').value, sku: $('sku').value || null,
+    quantity: +$('qty').value, price: +$('price').value, reorderLevel: +$('reorder').value
+  });
+  try {
+    const id = $('id').value;
+    await call(id ? `${api}/${id}` : api, { method: id ? 'PUT' : 'POST', body });
+    resetForm(); load();
+  } catch (err) { showErr(err); }
+});
+
+function resetForm() {
+  $('form').reset(); $('id').value = ''; $('qty').value = 0; $('price').value = 0; $('reorder').value = 5;
+  $('saveBtn').textContent = 'Add item'; $('cancelBtn').hidden = true;
+}
+$('cancelBtn').onclick = resetForm;
+
+function edit(id) {
+  const i = items.find(x => x.id === id);
+  $('id').value = i.id; $('name').value = i.name; $('sku').value = i.sku ?? '';
+  $('qty').value = i.quantity; $('price').value = i.price; $('reorder').value = i.reorderLevel;
+  $('saveBtn').textContent = 'Update item'; $('cancelBtn').hidden = false;
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+async function stock(id, delta) {
+  try { $('msg').textContent = ''; await call(`${api}/${id}/stock`, { method:'PATCH', body: JSON.stringify({ delta }) }); load(); }
+  catch (err) { showErr(err); }
+}
+
+async function del(id) {
+  if (!window.confirm('Delete karna hai?')) return;
+  try { await call(`${api}/${id}`, { method:'DELETE' }); load(); } catch (err) { showErr(err); }
+}
+
+let t; $('search').addEventListener('input', () => { clearTimeout(t); t = setTimeout(load, 250); });
+load();
+</script>
+</body>
+</html>

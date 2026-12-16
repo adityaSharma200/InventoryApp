@@ -1,0 +1,16 @@
+[Unit]
+Description=Inventory Management (ASP.NET Core)
+After=network.target
+
+[Service]
+WorkingDirectory=/var/www/inventoryapp
+ExecStart=/usr/bin/dotnet /var/www/inventoryapp/InventoryApp.dll
+Restart=always
+RestartSec=5
+User=www-data
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=ASPNETCORE_URLS=http://127.0.0.1:5000
+SyslogIdentifier=inventoryapp
+
+[Install]
+WantedBy=multi-user.target
