@@ -40,8 +40,8 @@ api.MapPatch("/{id:guid}/stock", (Guid id, StockChange change, InventoryStore s)
     };
 });
 
-//api.MapDelete("/{id:guid}", (Guid id, InventoryStore s) =>
-//    s.Delete(id) ? Results.NoContent() : Results.NotFound());
+api.MapDelete("/{id:guid}", (Guid id, InventoryStore s) =>
+    s.Delete(id) ? Results.NoContent() : Results.NotFound());
 
 app.Run();
 
