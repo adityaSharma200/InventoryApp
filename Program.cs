@@ -113,7 +113,7 @@ class InventoryStore
             var idx = _items.FindIndex(i => i.Id == id);
             if (idx < 0) return null;
             var item = _items[idx] with { Name = d.Name.Trim(), Sku = d.Sku?.Trim(), Quantity = d.Quantity, Price = d.Price, ReorderLevel = d.ReorderLevel, UpdatedAt = DateTime.UtcNow };
-            _items[idx] = item; Save(); return item;
+            _items[idx] = item; Save(); return item; 
         }
     }
 
@@ -126,7 +126,7 @@ class InventoryStore
             var newQty = _items[idx].Quantity + delta;
             if (newQty < 0) return (StockResult.Insufficient, null);
             var item = _items[idx] with { Quantity = newQty, UpdatedAt = DateTime.UtcNow };
-            _items[idx] = item; Save(); return (StockResult.Ok, item);
+            _items[idx] = item; Save(); return (StockResult.Ok, item); 
         }
     }
 
