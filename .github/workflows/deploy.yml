@@ -16,30 +16,38 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     steps:
-      - uses: actions/checkout@v4
+      # 1. Download source code
+      - name: Checkout code
+        uses: actions/checkout@v6
 
-      - uses: actions/setup-dotnet@v4
+      # 2. Install .NET SDK
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: '8.0.x'
 
+      # 3. Restore dependencies
+      - name: Restore
+        run: dotnet restore ./InventoryApp (1)/InventoryApp/InventoryApp.csproj
+
+      # 4. Build API
+      - name: Build
+        run: dotnet build ./InventoryApp (1)/InventoryApp/InventoryApp.csproj -c Release --no-restore
+
+      # 5. Publish API
       - name: Publish
-        run: dotnet publish InventoryApp.csproj -c Release -o publish
+        run: dotnet publish ./InventoryApp (1)/InventoryApp/InventoryApp.csproj -c Release -o ./publish
 
-      - name: Setup SSH
-        run: |
-          mkdir -p ~/.ssh
-          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-          ssh-keyscan -p "${{ secrets.SSH_PORT || 22 }}" -H "${{ secrets.SSH_HOST }}" >> ~/.ssh/known_hosts
+      # 6. Upload published files to Somee
+      - name: Deploy to Somee
+        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
+        with:
+          server: ${{ secrets.SOMEE_FTP_SERVER }}
+          username: ${{ secrets.SOMEE_FTP_USERNAME }}
+          password: ${{ secrets.SOMEE_FTP_PASSWORD }}
+          protocol: ftp
+          port: 21
+          local-dir: ./publish/
+          server-dir: ${{ secrets.SOMEE_FTP_DIRECTORY }}
 
-      # data/ folder exclude hai, taaki deploy par inventory.json delete na ho
-      - name: Upload files
-        run: |
-          rsync -az --delete --exclude 'data/' \
-            -e "ssh -p ${{ secrets.SSH_PORT || 22 }}" \
-            publish/ "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:${{ secrets.DEPLOY_PATH }}/"
-
-      - name: Restart service
-        run: |
-          ssh -p "${{ secrets.SSH_PORT || 22 }}" "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" \
-            "sudo systemctl restart inventoryapp && sleep 3 && systemctl is-active inventoryapp"
+     
